@@ -9,3 +9,11 @@ venv/
 
 # Secrets (never commit API keys)
 .env
+
+# Terraform: local plugins, state (contains account details) and your own settings
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/terraform.tfvars
+infra/tfplan
+infra/.terraform.lock.hcl.bak

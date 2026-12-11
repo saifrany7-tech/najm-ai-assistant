@@ -15,6 +15,7 @@ This project can use TWO kinds of AI (choose with PROVIDER below):
   - "claude": Claude through the Anthropic API. Smarter, but needs an API key and credits.
 """
 
+import os
 import re
 
 import anthropic
@@ -27,7 +28,9 @@ from ingest import COLLECTION_NAME, DATABASE_FOLDER, EMBEDDING_FUNCTION
 
 PROVIDER = "local"  # "local" (free, on this PC) or "claude" (needs an API key)
 
-LOCAL_MODEL = "qwen2.5:7b"       # free model from Ollama, understands Arabic and English
+# Free model from Ollama, understands Arabic and English.
+# The cloud server sets NAJM_LLM_MODEL to a smaller model, because it has no GPU.
+LOCAL_MODEL = os.environ.get("NAJM_LLM_MODEL", "qwen2.5:7b")
 CLAUDE_MODEL = "claude-opus-5-5"  # or "claude-haiku-5-5" to spend less
 
 # How many chunks to send to the AI for each question.
