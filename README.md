@@ -36,6 +36,7 @@ Full per-question report: [results.md](results.md). Run it yourself with `python
 - **Arabic + English:** a multilingual embedding model lets an Arabic question find an English document. Answers come back in the language of the question.
 - **Gulf dialect handling:** common dialect words are normalized to Modern Standard Arabic before the model sees the question.
 - **Runs locally or in the cloud:** switch between a local open-source model (Ollama) and Claude (Anthropic API) with one setting.
+- **Deployed on AWS with Terraform:** EC2, private S3, least-privilege IAM role, budget alerts and idle auto-stop ([details](#deploy-on-aws-terraform)).
 - **Evaluation suite:** measures retrieval and answer accuracy separately, so failures can be traced to search or to the model.
 
 ## How it works
@@ -77,6 +78,8 @@ Every fix was verified by re-running the full evaluation, to make sure it didn't
 | LLM (local) | Qwen 2.5 7B (via Ollama) |
 | LLM (cloud, optional) | Claude (Anthropic API) |
 | UI | Streamlit |
+| Cloud | AWS (EC2, S3, IAM, Systems Manager, CloudWatch, Budgets) |
+| Infrastructure as Code | Terraform |
 
 ## Run it
 
@@ -102,6 +105,49 @@ Open http://localhost:8501, pick a role in the sidebar, and ask a question.
 **Optional: use Claude instead of the local model.** Set `PROVIDER = "claude"` in `rag.py`
 and set your API key in the terminal before starting the app: `ANTHROPIC_API_KEY=...`
 
+## Deploy on AWS (Terraform)
+
+The `infra/` folder deploys the same app to AWS with **Infrastructure as Code**. One command creates
+everything, and one command deletes it.
+
+```mermaid
+flowchart LR
+    U[User browser] -->|port 8501 only<br/>Security Group| E[EC2 m7i-flex.large<br/>Ubuntu 24.04<br/>Ollama + ChromaDB + Streamlit]
+    E -->|IAM role:<br/>read-only, one bucket| S[(S3 bucket<br/>private, encrypted<br/>company documents)]
+    C[CloudWatch alarm] -->|CPU under 3% for 2 h| X[Auto-stop EC2]
+    B[AWS Budget] -->|50% / 100% alerts| M[Email]
+```
+
+| AWS service | What it does here | Why |
+|---|---|---|
+| **EC2** | One server runs the models, the vector database and the web app | Simple, and the models stay inside the company's own cloud account |
+| **S3** | Stores the documents in a private bucket, with public access blocked | Documents are managed separately from the code |
+| **IAM role** | The server reads the bucket with a role, never with access keys | Least privilege: read-only, one bucket, no secrets on disk |
+| **Security Group** | Only the app port (8501) is open; there is no SSH port | Smallest possible attack surface |
+| **Systems Manager** | Admin shell access from the AWS console instead of SSH | No keys to lose, every session is logged |
+| **CloudWatch** | Stops the server automatically after 2 idle hours | Cost control for a demo that isn't used all day |
+| **AWS Budgets** | Emails at 50% and 100% of a monthly limit | Cost safety, created before anything else |
+
+```bash
+cd infra
+# Create terraform.tfvars with:  alert_email = "you@example.com"
+terraform init
+terraform plan      # preview, changes nothing
+terraform apply     # about 1 minute, then ~10 minutes for the server to download the models
+terraform destroy   # delete everything and stop all costs
+```
+
+The server has no GPU, so it runs the smaller **Qwen 2.5 3B** model (set with `NAJM_LLM_MODEL`).
+Tested on the live deployment: the employee salary refusal, the manager salary answer, and the Gulf-dialect
+meal-allowance question all answer correctly, in about 15 seconds each on CPU (the first question after a start
+takes longer while the models load into memory).
+
+**Lesson learned:** the first boot failed because EC2 user data runs without a `HOME` folder, which the
+Ollama command needs. The fix was one line in `setup.sh`; Terraform then replaced only the server and
+left the bucket, role and budget untouched.
+For a real Saudi company, the region would be chosen for data residency (a region in the Kingdom or the GCC),
+and a GPU instance or a managed model service would replace the CPU model.
+
 ## Project structure
 
 ```
@@ -112,7 +158,12 @@ and set your API key in the terminal before starting the app: `ANTHROPIC_API_KEY
 ├── rag.py               # search with permission filter + generate the answer
 ├── app.py               # Streamlit chat interface
 ├── evaluate.py          # 30-question evaluation suite
-└── results.md           # latest evaluation report
+├── results.md           # latest evaluation report
+└── infra/               # AWS deployment (Terraform)
+    ├── main.tf          # budget, S3, IAM role, security group, EC2, auto-stop alarm
+    ├── variables.tf     # region, server size, model, allowed IPs
+    ├── outputs.tf       # app URL, start/stop commands
+    └── setup.sh         # first-boot script: installs Ollama, the app, and the index
 ```
 
 ## Next steps

@@ -5,6 +5,8 @@ set -euxo pipefail
 exec > >(tee /var/log/najm-setup.log) 2>&1
 
 APP_DIR=/opt/najm
+# User data runs without a home folder, and the Ollama command needs one.
+export HOME=/root
 
 # 1. System packages
 export DEBIAN_FRONTEND=noninteractive
