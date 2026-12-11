@@ -1,0 +1,11 @@
+# Generated search index (rebuilt with: python ingest.py)
+vector_db/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets (never commit API keys)
+.env
